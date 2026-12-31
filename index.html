@@ -1,0 +1,226 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Máquina de Retos 1º</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body { font-family: system-ui, -apple-system, sans-serif; text-align: center; margin: 0; padding: 14px; background: #f0f4f8; display: flex; flex-direction: column; justify-content: space-between; min-height: 100vh; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    h1 { font-size: 18px; color: #334155; margin: 0; }
+    .btn-bt { background: #0f172a; color: white; border: none; border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .btn-bt.conectada { background: #16a34a; }
+    .botones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+    button.area { border: none; border-radius: 20px; padding: 26px 12px; font-size: 22px; font-weight: 800; color: white; cursor: pointer; box-shadow: 0 6px 0 rgba(0,0,0,0.15); }
+    button.area:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,0.15); }
+    .btn-mates { background: #2563eb; }
+    .btn-lengua { background: #d97706; }
+
+
+    .etiqueta-box { background: white; border: 3px dashed #94a3b8; border-radius: 14px; padding: 14px; margin: 8px auto; width: 280px; height: 210px; display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; }
+    .tag-area { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 99px; margin-bottom: 8px; text-transform: uppercase; }
+    .tag-mates { background: #dbeafe; color: #1e40af; }
+    .tag-lengua { background: #fef3c7; color: #92400e; }
+    .texto-reto { font-size: 22px; font-weight: 800; color: #0f172a; line-height: 1.2; word-break: break-word; }
+    .estado { font-size: 13px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <h1>🚀 MÁQUINA DE RETOS</h1>
+    <button class="btn-bt" id="btnBt" onclick="conectarM110()">🖨️ Conectar M110</button>
+  </div>
+
+
+  <div class="botones">
+    <button class="area btn-mates" onclick="pedirReto('mates')">🔢<br>MATES</button>
+    <button class="area btn-lengua" onclick="pedirReto('lengua')">📖<br>LENGUA</button>
+  </div>
+
+
+  <div class="etiqueta-box">
+    <div class="tag-area" id="badgeArea" style="display:none;"></div>
+    <div class="texto-reto" id="textoReto">Pulsa un botón para empezar</div>
+  </div>
+
+
+  <div class="estado" id="estado">Paso 1: Pulsa "Conectar M110" arriba</div>
+
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxoUC9SjnIt_2hhvdbpR384veckgNisZ6G10HDC0xH7Zj5Fsw4WJDHtcdBqnyszChXh/exec';
+    let cargando = false;
+    let characteristicEscritura = null;
+
+
+    const SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
+    const CHAR_UUID    = '0000ff02-0000-1000-8000-00805f9b34fb';
+
+
+    async function conectarM110() {
+      const btn = document.getElementById('btnBt');
+      const estado = document.getElementById('estado');
+      try {
+        if (!navigator.bluetooth) {
+          estado.innerText = 'Usa Google Chrome en Android con Bluetooth activo.';
+          return;
+        }
+        estado.innerText = 'Buscando Phomemo M110...';
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: 'M110' }, { namePrefix: 'Phomemo' }],
+          optionalServices: [SERVICE_UUID]
+        });
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        characteristicEscritura = await service.getCharacteristic(CHAR_UUID);
+
+
+        btn.innerText = '✅ M110 Lista';
+        btn.classList.add('conectada');
+        estado.innerText = 'Impresora conectada. ¡Listo para 1º!';
+
+
+        device.addEventListener('gattserverdisconnected', () => {
+          characteristicEscritura = null;
+          btn.innerText = '🖨️ Reconectar M110';
+          btn.classList.remove('conectada');
+          estado.innerText = 'Impresora desconectada.';
+        });
+      } catch (err) {
+        estado.innerText = 'No se pudo conectar: ' + err.message;
+      }
+    }
+
+
+    async function pedirReto(area) {
+      if (cargando) return;
+      cargando = true;
+      document.getElementById('estado').innerText = 'Sacando reto...';
+      document.getElementById('textoReto').innerText = '⏳...';
+
+
+      try {
+        const resp = await fetch(API_URL + '?area=' + encodeURIComponent(area));
+        const data = await resp.json();
+        const res = data.reto || 'Sin reto';
+
+
+        const badge = document.getElementById('badgeArea');
+        badge.style.display = 'inline-block';
+        badge.innerText = area === 'mates' ? '🔢 RETO DE MATES' : '📖 RETO DE LENGUA';
+        badge.className = 'tag-area ' + (area === 'mates' ? 'tag-mates' : 'tag-lengua');
+        document.getElementById('textoReto').innerText = res;
+
+
+        if (characteristicEscritura) {
+          document.getElementById('estado').innerText = 'Imprimiendo etiqueta 40x30...';
+          await imprimirEnM110(area === 'mates' ? 'RETO DE MATES' : 'RETO DE LENGUA', res);
+          document.getElementById('estado').innerText = '✅ ¡Etiqueta impresa!';
+        } else {
+          document.getElementById('estado').innerText = 'Reto listo (conecta la M110 arriba para imprimir)';
+        }
+      } catch (e) {
+        document.getElementById('textoReto').innerText = 'Error. Vuelve a pulsar.';
+        document.getElementById('estado').innerText = 'Revisa el acceso público de la Web App.';
+      }
+      cargando = false;
+    }
+
+
+    async function imprimirEnM110(titulo, texto) {
+      const anchoCabezal = 384;
+      const altoEtiqueta = 240;
+      const canvas = document.createElement('canvas');
+      canvas.width = anchoCabezal;
+      canvas.height = altoEtiqueta;
+      const ctx = canvas.getContext('2d');
+
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, anchoCabezal, altoEtiqueta);
+
+
+      const centroX = anchoCabezal / 2;
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+
+
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(titulo, centroX, 38);
+      ctx.fillRect(48, 48, 288, 2);
+
+
+      ctx.font = 'bold 26px sans-serif';
+      const palabras = texto.split(' ');
+      let linea = '', y = 92;
+      for (const p of palabras) {
+        const prueba = linea ? linea + ' ' + p : p;
+        if (ctx.measureText(prueba).width > 300) {
+          ctx.fillText(linea, centroX, y);
+          linea = p;
+          y += 34;
+        } else {
+          linea = prueba;
+        }
+      }
+      if (linea) ctx.fillText(linea, centroX, y);
+
+
+      const imgData = ctx.getImageData(0, 0, anchoCabezal, altoEtiqueta).data;
+      const bytesPorLinea = anchoCabezal / 8;
+      const raster = new Uint8Array(bytesPorLinea * altoEtiqueta);
+
+
+      for (let yPos = 0; yPos < altoEtiqueta; yPos++) {
+        for (let byteIdx = 0; byteIdx < bytesPorLinea; byteIdx++) {
+          let b = 0;
+          for (let bit = 0; bit < 8; bit++) {
+            const xPos = byteIdx * 8 + bit;
+            const idx = (yPos * anchoCabezal + xPos) * 4;
+            const brillo = (imgData[idx] + imgData[idx + 1] + imgData[idx + 2]) / 3;
+            if (brillo < 128) b |= (1 << (7 - bit));
+          }
+          raster[yPos * bytesPorLinea + byteIdx] = b;
+        }
+      }
+
+
+      const inicio = new Uint8Array([
+        0x1b, 0x40,
+        0x1b, 0x61, 0x01,
+        0x1f, 0x11, 0x02, 0x04,
+        0x1d, 0x76, 0x30, 0x00,
+        bytesPorLinea & 0xff, (bytesPorLinea >> 8) & 0xff,
+        altoEtiqueta & 0xff, (altoEtiqueta >> 8) & 0xff
+      ]);
+      const fin = new Uint8Array([0x1f, 0xf0, 0x05, 0x00, 0x1f, 0xf0, 0x03, 0x00]);
+
+
+      const paqueteCompleto = new Uint8Array(inicio.length + raster.length + fin.length);
+      paqueteCompleto.set(inicio, 0);
+      paqueteCompleto.set(raster, inicio.length);
+      paqueteCompleto.set(fin, inicio.length + raster.length);
+
+
+      const chunkSize = 128;
+      for (let i = 0; i < paqueteCompleto.length; i += chunkSize) {
+        const chunk = paqueteCompleto.slice(i, i + chunkSize);
+        await characteristicEscritura.writeValueWithoutResponse(chunk);
+        await new Promise(r => setTimeout(r, 15));
+      }
+    }
+
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'VolumeUp') {
+        e.preventDefault();
+        pedirReto('mates');
+      } else if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'VolumeDown') {
+        e.preventDefault();
+        pedirReto('lengua');
+      }
+    });
+  </script>
+</body>
+</html>
